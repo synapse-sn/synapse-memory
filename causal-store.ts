@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { CAUSAL_MEMORY_CONFIG } from './causal-config';
 
@@ -773,14 +773,18 @@ export class CausalMemoryStore {
         mkdirSync(dir, { recursive: true });
       }
       const serialized = JSON.stringify(this.database, null, 2);
-      writeFileSync(this.dbPath, serialized, 'utf-8');
+      const tmpPath = `${this.dbPath}.tmp.${process.pid}`;
+      writeFileSync(tmpPath, serialized, 'utf-8');
+      renameSync(tmpPath, this.dbPath);
       this.lastMtimeMs = statSync(this.dbPath).mtimeMs;
 
       if (
         this.dbPath === CAUSAL_MEMORY_CONFIG.GLOBAL_DB_PATH &&
         existsSync(dirname(CAUSAL_MEMORY_CONFIG.LOCAL_DB_PATH))
       ) {
-        writeFileSync(CAUSAL_MEMORY_CONFIG.LOCAL_DB_PATH, serialized, 'utf-8');
+        const localTmp = `${CAUSAL_MEMORY_CONFIG.LOCAL_DB_PATH}.tmp.${process.pid}`;
+        writeFileSync(localTmp, serialized, 'utf-8');
+        renameSync(localTmp, CAUSAL_MEMORY_CONFIG.LOCAL_DB_PATH);
       }
       this.savePending = false;
       CausalMemoryStore.pendingStores.delete(this);
@@ -804,7 +808,7 @@ export class CausalMemoryStore {
     const now = performance.now();
     this.savePending = true;
 
-    if (this.database.rules.length <= 20 || now - this.lastSyncSaveMs > 2) {
+    if (this.database.rules.length <= 20 || now - this.lastSyncSaveMs > 120) {
       this.flushPendingSave();
       return;
     }

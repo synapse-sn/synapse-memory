@@ -30,8 +30,21 @@ export class SynapseConnectome {
   private readonly documentTokens = new Map<string, Set<string>>();
   // 쓰기 핫패스 병목 제거를 위한 지연 역색인 대기열 (Dirty-Flag Lazy Indexing)
   private readonly dirtySearchNodes = new Set<string>();
-  // 세대(Generation) 기반 검색 결과 캐시 (문서 변경 시 무효화)
+  // 세대(Generation) 기반 LRU 검색 결과 캐시 (문서 변경 시 무효화 · 상한 512건)
+  private static readonly MAX_SEARCH_CACHE_ENTRIES = 512;
   private readonly searchCache = new Map<string, SynapseSearchResult<any>[]>();
+
+  private setSearchCache(key: string, value: SynapseSearchResult<any>[]): void {
+    if (this.searchCache.has(key)) {
+      this.searchCache.delete(key);
+    } else if (this.searchCache.size >= SynapseConnectome.MAX_SEARCH_CACHE_ENTRIES) {
+      const oldestKey = this.searchCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.searchCache.delete(oldestKey);
+      }
+    }
+    this.searchCache.set(key, value);
+  }
 
   constructor() {}
 
@@ -382,7 +395,7 @@ export class SynapseConnectome {
       const token = tokens[0];
       const matchedNodeIds = this.tokenInvertedIndex.get(token);
       if (!matchedNodeIds || matchedNodeIds.size === 0) {
-        this.searchCache.set(cacheKey, []);
+        this.setSearchCache(cacheKey, []);
         return [];
       }
 
@@ -401,7 +414,7 @@ export class SynapseConnectome {
           matchedTerms: sharedTerms,
         });
       }
-      this.searchCache.set(cacheKey, results);
+      this.setSearchCache(cacheKey, results);
       return results;
     }
 
@@ -441,7 +454,7 @@ export class SynapseConnectome {
     }
 
     results.sort((a, b) => b.score - a.score);
-    this.searchCache.set(cacheKey, results);
+    this.setSearchCache(cacheKey, results);
     return results;
   }
 

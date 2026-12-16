@@ -1,6 +1,34 @@
 import { spawn } from 'bun';
+import { statSync } from 'node:fs';
 import { CAUSAL_MEMORY_CONFIG } from './causal-config';
 import { CausalMemoryStore, type CausalQueryOptions, type CausalResonanceResult } from './causal-store';
+
+const queryStoreCache = new Map<string, { mtimeMs: number; store: CausalMemoryStore }>();
+
+function getCachedCausalStore(storeCustomPath?: string): CausalMemoryStore {
+  const key = storeCustomPath || '__DEFAULT__';
+  let mtimeMs = 0;
+  if (storeCustomPath) {
+    try {
+      mtimeMs = statSync(storeCustomPath).mtimeMs;
+    } catch {
+      mtimeMs = 0;
+    }
+  }
+  const hit = queryStoreCache.get(key);
+  if (hit && hit.mtimeMs === mtimeMs && storeCustomPath) {
+    return hit.store;
+  }
+  const store = new CausalMemoryStore(storeCustomPath);
+  if (storeCustomPath) {
+    if (queryStoreCache.size >= 16) {
+      const firstKey = queryStoreCache.keys().next().value;
+      if (firstKey !== undefined) queryStoreCache.delete(firstKey);
+    }
+    queryStoreCache.set(key, { mtimeMs, store });
+  }
+  return store;
+}
 
 /**
  * Git 작업 트리의 변경 파일 목록 자동 추출
@@ -40,7 +68,7 @@ export async function runCausalQuery(
   },
   storeCustomPath?: string
 ): Promise<CausalResonanceResult> {
-  const store = new CausalMemoryStore(storeCustomPath);
+  const store = getCachedCausalStore(storeCustomPath);
 
   let targetFiles = rawOptions.files ? [...rawOptions.files] : [];
 

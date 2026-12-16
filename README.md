@@ -1,13 +1,26 @@
-# Synapse Memory (`synapse-memory`)
+# 💾 synapse-causal-memory
+> **AI-Native 0-Token Causal Memory Engine 2.0 with SQLite WAL Atomic Transactions & MCP Server**  
+> Part of Synapse | Official Docs: [https://synapse.minseok.online/memory/](https://synapse.minseok.online/memory/)
 
-AI-Native 0-Token 인과율 메모리 엔진 2.0 (`memory`) + Markdown-First 커넥톰·Causal-WAL 시계열 데이터베이스 (`db`) 통합 패키지입니다.
-
-## 주요 기능
-- **Causal Memory 2.0**: SQLite WAL 원자적 트랜잭션, MCP 서버, 타임트래블, SNN-RAG
-- **Synapse-DB (`./db`)**: 12종 대중 문서(PDF/DOCX/PPTX/XLSX/HWPX/HWP5/MD/JSON 등) DCI 파싱·편집, Zero-GC 링버퍼 WAL, Obsidian Canvas 내보내기
-
-## 실행 및 테스트
+## Installation
 ```bash
-bun install
-bun test
+bun add -d synapse-causal-memory
+# or
+npm install -D synapse-causal-memory
 ```
+
+## CLI Usage
+```bash
+bunx synapse-memory query --files "src/app.ts"  # Query active causal invariants
+bunx synapse-memory audit                       # Audit 100k rules & integrity
+bunx synapse-memory harvest                     # Auto-harvest Git diff triggers
+bunx synapse-memory serve --port 4242           # Start local daemon & MCP stdio server
+```
+
+## 3 Core Safeguards
+1. **2-Tier Hybrid Architecture**: Tier 1 Global Invariants (always 50 tokens) + Tier 2 Causal Resonance (0ms skip or 10-30 tokens). Completely eliminates early brainstorming memory loss.
+2. **Git & AST Auto-Harvesting**: Zero manual schema maintenance. Automatically harvests file triggers from passing compiler builds.
+3. **Single SQLite WAL Mode**: Non-blocking concurrent ACID transactions for multi-agent & dashboard environments.
+
+## License
+MIT

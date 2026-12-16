@@ -405,22 +405,89 @@ export class SynapseEngine {
   }
 
   /**
-   * 외부 마크다운 파일 수정 감시 (옵시디언 핫 리로드, 단일 디바운스 보장)
+   * 단일 마크다운 파일 증분 업서트/삭제 (외부 수정 시 전체 볼트 재파싱 방지)
+   */
+  private reloadSingleMarkdownFile(relFilename: string): boolean {
+    const normalized = relFilename.replace(/\\/g, "/");
+    const parts = normalized.split("/").filter(Boolean);
+    if (parts.length !== 2 || parts[0].startsWith(".") || !parts[1].endsWith(".md")) {
+      return false;
+    }
+    const [collectionName, file] = parts;
+    const id = basename(file, ".md");
+    const fullPath = join(this.vaultDir, collectionName, file);
+
+    if (!existsSync(fullPath)) {
+      this.connectome.removeDocument(collectionName, id);
+      return true;
+    }
+    try {
+      const raw = readFileSync(fullPath, "utf-8");
+      const parsed = parseMarkdownFile<Record<string, any>>(raw, collectionName);
+      const rawFm = { ...parsed.frontmatter };
+      const createdAt =
+        typeof rawFm._createdAt === "string"
+          ? rawFm._createdAt
+          : typeof rawFm.createdAt === "string"
+            ? rawFm.createdAt
+            : new Date().toISOString();
+      const updatedAt =
+        typeof rawFm._updatedAt === "string"
+          ? rawFm._updatedAt
+          : typeof rawFm.updatedAt === "string"
+            ? rawFm.updatedAt
+            : new Date().toISOString();
+      delete rawFm._createdAt;
+      delete rawFm._updatedAt;
+
+      this.connectome.putDocument({
+        id,
+        collection: collectionName,
+        data: rawFm,
+        body: parsed.body,
+        createdAt,
+        updatedAt,
+        wikilinks: parsed.wikilinks,
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * 외부 마크다운 파일 수정 감시 (옵시디언 핫 리로드, 단일 파일 증분 갱신 + 대량 변경 시 전체 리로드)
    */
   private startWatcher(): void {
     try {
+      const pendingFiles = new Set<string>();
       this.fileWatcher = watch(this.vaultDir, { recursive: true }, (_eventType, filename) => {
         if (!filename || !filename.endsWith(".md") || filename.includes(".tmp")) return;
         if (this.isWritingInternally) return;
 
+        pendingFiles.add(filename);
         if (this.watcherDebounceTimer) {
           clearTimeout(this.watcherDebounceTimer);
         }
         this.watcherDebounceTimer = setTimeout(() => {
           this.watcherDebounceTimer = null;
-          if (!this.isWritingInternally) {
-            this.reloadVault();
+          if (this.isWritingInternally) {
+            pendingFiles.clear();
+            return;
           }
+          const batch = Array.from(pendingFiles);
+          pendingFiles.clear();
+          if (batch.length > 0 && batch.length <= 8) {
+            let allIncremental = true;
+            for (const rel of batch) {
+              if (!this.reloadSingleMarkdownFile(rel)) {
+                allIncremental = false;
+                break;
+              }
+            }
+            if (allIncremental) return;
+          }
+          this.reloadVault();
         }, 80);
       });
     } catch {}

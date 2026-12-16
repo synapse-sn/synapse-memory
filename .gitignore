@@ -1,8 +1,0 @@
-node_modules/
-dist/
-target/
-.synapse-check/
-.synapse-security/
-*.sqlite-wal
-*.sqlite-shm
-.DS_Store
