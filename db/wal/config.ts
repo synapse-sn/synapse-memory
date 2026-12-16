@@ -24,6 +24,12 @@ export const WAL_CONFIG_DEFAULTS = {
 
   /** SQLite WAL 동기화 모드 */
   SQLITE_SYNC_MODE: (process.env.SYNAPSE_WAL_SYNC_MODE as "NORMAL" | "FULL" | "OFF") || "NORMAL",
+
+  /** 자동 TRUNCATE 체크포인트 트리거 플러시 건수 */
+  CHECKPOINT_THRESHOLD_ENTRIES: Number(process.env.SYNAPSE_WAL_CHECKPOINT_THRESHOLD) || 1000,
+
+  /** 컴팩션 시 보존할 최신 WAL 레코드 상한 */
+  MAX_RETAINED_WAL_ROWS: Number(process.env.SYNAPSE_WAL_MAX_RETAINED_ROWS) || 10_000,
 } as const;
 
 /** 인과율 WAL 이벤트 유형 */

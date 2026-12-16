@@ -1,6 +1,6 @@
 {
   "name": "synapse-causal-memory",
-  "version": "0.7.0",
+  "version": "0.7.7",
   "description": "AI-Native 0-Token Causal Memory 2.0 + Markdown-First Connectome & Causal-WAL Database (Unified)",
   "type": "module",
   "main": "dist/index.js",
@@ -41,7 +41,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/minseokk77/synapse-kit.git",
+    "url": "git+https://github.com/synapse-sn/synapse-memory.git",
     "directory": "memory"
   },
   "keywords": [

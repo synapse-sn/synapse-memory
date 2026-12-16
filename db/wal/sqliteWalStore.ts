@@ -136,7 +136,7 @@ export class SqliteCausalWalStore {
     try {
       const written = this.batchTx(entries);
       this.totalFlushedSinceCheckpoint += written;
-      if (this.totalFlushedSinceCheckpoint >= 1000) {
+      if (this.totalFlushedSinceCheckpoint >= WAL_CONFIG_DEFAULTS.CHECKPOINT_THRESHOLD_ENTRIES) {
         this.checkpoint('TRUNCATE');
       }
       return written;
@@ -161,16 +161,14 @@ export class SqliteCausalWalStore {
   }
 
   /**
-   * 디스크에 영속화된 전체 WAL 엔트리 로드 (크래시 복구 및 링 버퍼 재구성용)
+   * 지정 LSN 이후의 WAL 엔트리만 증분 로드 (스냅샷 이후 델타 리플레이용)
    */
-  public loadAllEntries(): CausalWalEntry[] {
+  public loadEntriesSince(afterLsn: number): CausalWalEntry[] {
     if (!this.sqlite) return [];
-
     try {
       const rows = this.sqlite
-        .query(`SELECT * FROM causal_wal_log ORDER BY lsn ASC`)
-        .all() as SqliteWalRow[];
-
+        .query(`SELECT * FROM causal_wal_log WHERE lsn > ? ORDER BY lsn ASC`)
+        .all(afterLsn) as SqliteWalRow[];
       return rows.map((row) => ({
         lsn: row.lsn,
         timestampMs: row.timestamp_ms,
@@ -187,9 +185,43 @@ export class SqliteCausalWalStore {
       }));
     } catch (err: any) {
       throw new Error(
-        `[SqliteCausalWalStore] WAL 복구 로그 로드 실패: ${err?.message || err}`
+        `[SqliteCausalWalStore] 증분 WAL 로드 실패 (afterLsn=${afterLsn}): ${err?.message || err}`
       );
     }
+  }
+
+  /**
+   * WAL 무한 누적 방지를 위한 이력 컴팩션 (최신 N건만 보존하고 오래된 로그 정리)
+   */
+  public compactWal(keepRecentRows: number = WAL_CONFIG_DEFAULTS.MAX_RETAINED_WAL_ROWS): number {
+    if (!this.sqlite || keepRecentRows <= 0) return 0;
+    try {
+      const countRow = this.sqlite
+        .query(`SELECT COUNT(*) AS cnt FROM causal_wal_log`)
+        .get() as { cnt: number } | null;
+      const total = countRow?.cnt ?? 0;
+      if (total <= keepRecentRows) return 0;
+
+      const cutoffRow = this.sqlite
+        .query(`SELECT lsn FROM causal_wal_log ORDER BY lsn DESC LIMIT 1 OFFSET ?`)
+        .get(keepRecentRows - 1) as { lsn: number } | null;
+      if (!cutoffRow) return 0;
+
+      const res = this.sqlite.run(`DELETE FROM causal_wal_log WHERE lsn < ?`, [cutoffRow.lsn]);
+      this.checkpoint("TRUNCATE");
+      return res.changes;
+    } catch (err: any) {
+      throw new Error(
+        `[SqliteCausalWalStore] WAL 컴팩션 실패: ${err?.message || err}`
+      );
+    }
+  }
+
+  /**
+   * 디스크에 영속화된 전체 WAL 엔트리 로드 (크래시 복구 및 링 버퍼 재구성용)
+   */
+  public loadAllEntries(): CausalWalEntry[] {
+    return this.loadEntriesSince(0);
   }
 
   /**
